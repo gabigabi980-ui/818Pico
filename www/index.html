@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pico SA818</title>
+<style>
+:root{--bg:#0f1418;--card:#182028;--line:#2a3540;--fg:#dfe7ee;--mut:#8a9aa8;--acc:#3fb6a8;--tx:#e5534b;--rx:#e3b341}
+*{box-sizing:border-box}body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:17px;margin:0 auto 0 0}h3{margin:0 0 10px;font-size:14px;color:var(--acc);font-weight:600}
+.pill{padding:3px 10px;border-radius:99px;background:var(--line);font-size:13px;font-weight:600}
+.pill.tx{background:var(--tx)}.pill.rx{background:var(--rx);color:#000}.pill.msg{background:var(--acc);color:#04201c;cursor:pointer}
+main{max-width:820px;margin:auto;padding:16px}nav{display:flex;gap:4px;margin-bottom:14px;flex-wrap:wrap}
+nav button{flex:1;background:var(--card);border:1px solid var(--line);color:var(--mut);padding:9px 6px;border-radius:8px;cursor:pointer;min-width:70px}
+nav button.on{color:var(--fg);border-color:var(--acc)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.name{font:700 34px system-ui,sans-serif}.freq{font:500 18px ui-monospace,monospace;color:var(--mut)}.mut{color:var(--mut);font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:10px}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+input,select,textarea{background:#0c1115;border:1px solid var(--line);color:var(--fg);padding:7px;border-radius:6px;font:inherit}
+input[type=checkbox]{width:18px;height:18px}label.ck{flex-direction:row;align-items:center}
+.btn{background:var(--acc);color:#04201c;border:0;padding:9px 16px;border-radius:7px;font-weight:600;cursor:pointer;margin:6px 6px 0 0}
+.btn.sec{background:var(--line);color:var(--fg)}.btn.warn{background:var(--tx);color:#fff}
+table{width:100%;border-collapse:collapse}td,th{padding:5px 4px;text-align:left;font-size:13px;border-bottom:1px solid var(--line)}td input,td select{width:100%}
+.bar{height:8px;background:#0c1115;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--acc)}
+.tab{display:none}.tab.on{display:block}#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#000;padding:8px 14px;border-radius:7px;opacity:0;transition:.3s;pointer-events:none}
+code{font-size:12px;word-break:break-all;color:var(--mut)}.bubble{padding:8px 10px;border-radius:8px;background:#0c1115;margin:6px 0}
+.bubble.out{background:#14302c;margin-left:20%}.bubble b{color:var(--acc)}.st-acked{color:var(--acc)}.st-failed,.st-rejected{color:var(--tx)}
+a{color:var(--acc)}
+.ptt{width:100%;height:88px;font:700 20px system-ui,sans-serif;border-radius:14px;border:2px solid var(--acc);background:var(--card);color:var(--fg);cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none}
+.ptt.on{background:var(--tx);border-color:var(--tx);color:#fff}.ptt.wait{border-style:dashed}
+</style></head><body>
+<header><h1>📻 Pico SA818</h1><span id="unread" class="pill msg" style="display:none" onclick="go('msgs')"></span><span id="tncp" class="pill" style="display:none"></span><span id="st" class="pill">…</span><span id="net" class="mut"></span></header>
+<main>
+<nav><button data-t="radio" class="on">Radio</button><button data-t="chans">Channels</button><button data-t="heard">Heard</button><button data-t="msgs">Messages</button><button data-t="aprs">APRS</button><button data-t="sys">System</button></nav>
+
+<section id="radio" class="tab on">
+ <div class="card">
+  <div class="mut" id="chno">—</div><div class="name" id="chname">—</div><div class="freq" id="freq"></div>
+  <div class="mut" id="sub"></div>
+  <div style="display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap">
+   <button class="btn" id="lbtn" onclick="listen()" style="margin:0">&#128266; Listen</button>
+   <label style="flex-direction:row;align-items:center;gap:6px">Vol<input id="lvol" type="range" min="0" max="4" step="0.1" value="1.5" style="width:110px;padding:0"></label>
+   <div class="bar" style="flex:1;min-width:80px"><i id="lmeter" style="width:0;transition:width .1s"></i></div>
+   <span class="mut" id="lstat"></span>
+  </div>
+  <div style="margin-top:10px;display:flex;align-items:flex-end;gap:10px;min-height:30px"><span class="mut" style="min-width:52px">Signal</span>
+   <div id="smeter" style="display:flex;align-items:flex-end;gap:3px;height:24px"></div><b id="sval" style="font:600 16px ui-monospace,monospace"></b></div>
+  <div style="margin-top:12px"><select id="chsel"></select> <button class="btn" onclick="selCh()">Tune</button></div>
+ </div>
+ <div class="card"><h3>Push to talk (browser mic)</h3>
+  <button class="ptt" id="pttbtn">HOLD TO TALK</button>
+  <div style="display:flex;gap:12px;align-items:center;margin-top:10px;flex-wrap:wrap">
+   <label style="flex-direction:row;align-items:center;gap:6px">Mic gain<input id="pttgain" type="range" min="0.3" max="5" step="0.1" value="1.5" style="width:110px;padding:0"></label>
+   <div class="bar" style="flex:1;min-width:80px"><i id="pttlvl" style="width:0;transition:width .08s"></i></div>
+   <label class="ck"><input id="pttlatch" type="checkbox"> Tap to latch</label>
+   <span class="mut" id="pttstat"></span>
+  </div>
+  <div class="mut" style="margin-top:6px">Hold the button (or the space bar). Keep the mic peaks in the green: about 60–80 % on the bar.</div>
+  <div id="pttwarn" class="mut" style="display:none;margin-top:10px;padding:10px;border:1px solid var(--rx);border-radius:8px">
+   <b>Microphone blocked:</b> browsers only allow the mic on secure pages, and the Pico serves plain http. One-time fix:<br>
+   <b>Chrome / Edge (PC or Android):</b> open <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, add <code id="pttorigin"></code>, set it to Enabled, then relaunch.<br>
+   <b>Firefox:</b> in <code>about:config</code> set <code>media.devices.insecure.enabled</code> and <code>media.getusermedia.insecure.enabled</code> to true.<br>
+   <b>iPhone/iPad Safari:</b> not possible over plain http. Use the hardware PTT button.</div>
+ </div>
+ <div class="card"><div class="grid">
+  <label>Volume (1-8)<input id="r_volume" type="number" min="1" max="8"></label>
+  <label>Squelch (0-8)<input id="r_squelch" type="number" min="0" max="8"></label>
+  <label>Bandwidth<select id="r_bandwidth"><option value="1">25 kHz (wide)</option><option value="0">12.5 kHz (narrow)</option></select></label>
+  <label>Power<select id="r_power"><option value="high">High (1 W)</option><option value="low">Low (0.5 W)</option></select></label>
+  <label>Module band<select id="r_band"><option>VHF</option><option>UHF</option></select></label>
+  <label>PTT time-out (s)<input id="r_tot" type="number" min="10"></label>
+  <label>S1 at raw RSSI<input id="r_smeter_s1" type="number"></label>
+  <label>S9 at raw RSSI<input id="r_smeter_s9" type="number"></label>
+  <label class="ck"><input id="r_emphasis" type="checkbox"> Pre/de-emphasis</label>
+  <label class="ck"><input id="r_highpass" type="checkbox"> High-pass</label>
+  <label class="ck"><input id="r_lowpass" type="checkbox"> Low-pass</label>
+  <label class="ck"><input id="r_tail" type="checkbox"> Squelch tail elim.</label>
+ </div><button class="btn" onclick="saveRadio()">Apply</button></div>
+</section>
+
+<section id="chans" class="tab"><div class="card">
+ <table><thead><tr><th>Name</th><th>RX MHz</th><th>TX MHz</th><th>Tone TX</th><th>Tone RX</th><th></th></tr></thead><tbody id="chtb"></tbody></table>
+ <button class="btn sec" onclick="addCh()">+ Add</button><button class="btn" onclick="saveChs()">Save channels</button>
+ <div class="mut" style="margin-top:8px">Names up to 8 characters show full size on the OLED; longer names scroll.</div>
+</div></section>
+
+<section id="heard" class="tab"><div class="card">
+ <div class="mut" id="rxinfo"></div>
+ <table><thead><tr><th>Station</th><th>Age</th><th>Dist</th><th>Via</th><th>Info</th></tr></thead><tbody id="htb"></tbody></table>
+ <div class="mut" style="margin-top:8px">Last RX: <code id="lastrx"></code></div>
+</div></section>
+
+<section id="msgs" class="tab">
+ <div class="card"><h3>New message</h3><div class="grid"><label>To (callsign-SSID)<input id="m_to" placeholder="KP4ABC-9"></label></div>
+  <label style="margin-top:8px">Text (max 67)<input id="m_text" maxlength="67"></label>
+  <button class="btn" onclick="sendMsg()">Send</button><button class="btn sec" onclick="post('/api/messages/clear',{}).then(loadMsgs)">Clear</button>
+  <div class="mut" style="margin-top:6px">Messages retry at 30 s, 1, 2 and 4 min until acknowledged. Receiving needs the radio on the APRS channel.</div></div>
+ <div class="card" id="msglist"></div>
+</section>
+
+<section id="aprs" class="tab">
+ <div class="card"><div id="aprsst" class="mut"></div><code id="lastpkt"></code></div>
+ <div id="aprsform"></div>
+ <div class="card"><button class="btn" onclick="saveAprs()">Save APRS settings</button><button class="btn sec" onclick="here()">Use my location</button>
+ <button class="btn warn" onclick="post('/api/beacon',{}).then(()=>toast('Beacon queued'))">Send beacon now</button></div>
+ <div class="card"><label>One-off status text<input id="stxt" maxlength="62"></label>
+  <button class="btn sec" onclick="post('/api/beacon',{status:val('stxt')}).then(()=>toast('Status queued'))">Send status</button></div>
+ <div class="card"><h3>Deviation test</h3><div class="mut">Transmits on the APRS frequency. Adjust the trimpot for ~3 kHz deviation on 1200 Hz.</div>
+  <button class="btn sec" onclick="tt('mark')">1200 Hz 5 s</button><button class="btn sec" onclick="tt('space')">2200 Hz 5 s</button><button class="btn sec" onclick="tt('alt')">Alternating 5 s</button></div>
+</section>
+
+<section id="sys" class="tab">
+ <div class="card"><h3>KISS TNC</h3><div id="tncst" class="mut" style="margin-bottom:10px"></div><div class="grid">
+  <label class="ck"><input id="k_ble" type="checkbox"> Bluetooth LE KISS</label>
+  <label>BLE name<input id="k_ble_name" maxlength="20"></label>
+  <label class="ck"><input id="k_ble_config" type="checkbox"> BLE config (Android app)</label>
+  <label class="ck"><input id="k_tcp" type="checkbox"> KISS over TCP (Wi-Fi)</label>
+  <label>TCP port<input id="k_tcp_port" type="number"></label>
+  <label class="ck"><input id="k_on_channel" type="checkbox"> Send host packets on current channel (not APRS freq)</label>
+  <label class="ck"><input id="k_pause_beacon" type="checkbox"> Pause own beacons while an app is connected</label>
+ </div><button class="btn" onclick="saveKiss()">Save TNC settings</button>
+ <div class="mut" style="margin-top:8px">BLE: aprs.fi (iOS), RadioMail/RadioMessenger, APRSdroid BLE builds and other apps using the standard BLE-KISS profile. TCP: APRSdroid "TCP/IP" KISS, Xastir, YAAC, PinPoint, Dire Wolf clients → connect to <b id="kaddr"></b>.</div></div>
+ <div class="card"><div class="grid"><label>Wi-Fi SSID<input id="w_ssid"></label><label>Wi-Fi password<input id="w_pw" type="password" placeholder="unchanged"></label></div>
+  <button class="btn" onclick="post('/api/wifi',{ssid:val('w_ssid'),password:val('w_pw')}).then(()=>toast('Saved – reboot to apply'))">Save Wi-Fi</button></div>
+ <div class="card"><div class="grid"><label>Web user<input id="u_user"></label><label>Web password (empty = none)<input id="u_pw" type="password"></label></div>
+  <button class="btn" onclick="post('/api/web',{user:val('u_user'),password:val('u_pw')}).then(()=>toast('Saved'))">Save login</button></div>
+ <div class="card"><div id="sysinfo" class="mut"></div><button class="btn warn" onclick="post('/api/reboot',{})">Reboot</button></div>
+</section>
+</main><div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id),val=id=>$(id).value;let C={},S={};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function go(t){document.querySelectorAll('nav button,.tab').forEach(e=>e.classList.remove('on'));document.querySelector(`nav button[data-t=${t}]`).classList.add('on');$(t).classList.add('on');if(t=='heard')loadHeard();if(t=='msgs')loadMsgs()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.t));
+function toast(m){const t=$('toast');t.textContent=m;t.style.opacity=1;setTimeout(()=>t.style.opacity=0,2400)}
+async function post(u,d){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)});const j=await r.json().catch(()=>({}));if(j.error)toast(j.error);else if(j.note)toast(j.note);return j}
+const ff=f=>Number(f).toFixed(4).replace(/0$/,''),age=s=>s<60?s+'s':s<3600?Math.floor(s/60)+'m':Math.floor(s/3600)+'h';
+
+// ---------- APRS settings form (schema driven)
+const AF=[
+ ['Beacon',[['enabled','Beacon enabled','b'],['callsign','Callsign','s'],['ssid','SSID','n'],['freq','APRS freq MHz','f'],['interval','Interval s (≥60)','n'],['path','Path','s'],['symbol_table','Symbol table','s'],['symbol','Symbol','s'],['comment','Comment','s'],['compressed','Compressed position','b'],['status_text','Periodic status text','s'],['status_interval','Status interval s (0=off)','n']]],
+ ['Position',[['lat','Latitude','f'],['lon','Longitude','f'],['use_gps','Use GPS position','b']]],
+ ['SmartBeaconing (GPS)',[['smart','SmartBeaconing on','b'],['sb_fast_speed','Fast speed km/h','n'],['sb_fast_rate','Fast rate s','n'],['sb_slow_speed','Slow speed km/h','n'],['sb_slow_rate','Slow rate s','n'],['sb_turn_angle','Min turn angle °','n'],['sb_turn_slope','Turn slope','n'],['sb_turn_time','Min turn time s','n']]],
+ ['Receive · Messaging · Digipeater',[['rx','APRS receive (reboot)','b'],['digi','Fill-in digi (WIDE1-1)','b'],['digi_wide','Also WIDE2-N','b']]],
+ ['Telemetry',[['telem','Send telemetry','b'],['telem_interval','Interval s','n'],['batt_divider','Battery divider ratio','f']]],
+ ['Modem',[['txdelay','TX delay ms','n'],['level','Audio level %','n'],['busy_wait','Busy wait s','n'],['disable_irq','Pause IRQs during TX','b']]]];
+$('aprsform').innerHTML=AF.map(([t,fs])=>`<div class="card"><h3>${t}</h3><div class="grid">`+fs.map(([k,l,ty])=>ty=='b'?`<label class="ck"><input id="a_${k}" type="checkbox"> ${l}</label>`:`<label>${l}<input id="a_${k}" ${ty!='s'?'type=number step=any':''}></label>`).join('')+'</div></div>').join('');
+async function saveAprs(){const d={};AF.forEach(([_,fs])=>fs.forEach(([k,l,ty])=>{const e=$('a_'+k);d[k]=ty=='b'?e.checked:ty=='s'?e.value:+e.value}));const j=await post('/api/aprs',d);if(j.ok&&!j.error&&!j.note)toast('APRS saved')}
+
+function toneSel(v){return '<select><option value="0">none</option>'+C.ctcss_list.map(t=>`<option${t==v?' selected':''}>${t.toFixed(1)}</option>`).join('')+'</select>'}
+function chRow(c){const tr=document.createElement('tr');tr.innerHTML=`<td><input maxlength=12 value="${esc(c.name)}"></td><td><input type=number step=0.0001 value="${c.rx}"></td><td><input type=number step=0.0001 value="${c.tx}"></td><td>${toneSel(c.ctcss_tx)}</td><td>${toneSel(c.ctcss_rx)}</td><td><button class="btn sec" onclick="this.closest('tr').remove()">✕</button></td>`;$('chtb').appendChild(tr)}
+function addCh(){const l=C.channels[C.channels.length-1]||{rx:146.52,tx:146.52};chRow({name:'NEW',rx:l.rx,tx:l.tx,ctcss_tx:0,ctcss_rx:0})}
+async function saveChs(){const ch=[...$('chtb').rows].map(r=>{const i=r.querySelectorAll('input,select');return{name:i[0].value,rx:+i[1].value,tx:+i[2].value,ctcss_tx:+i[3].value,ctcss_rx:+i[4].value}});const j=await post('/api/channels',{channels:ch});if(j.ok){toast('Channels saved');load()}}
+async function load(){C=await (await fetch('/api/config')).json();
+ const r=C.radio;['volume','squelch','bandwidth','power','band','tot','smeter_s1','smeter_s9'].forEach(k=>$('r_'+k).value=r[k]);['emphasis','highpass','lowpass','tail'].forEach(k=>$('r_'+k).checked=r[k]);
+ AF.forEach(([_,fs])=>fs.forEach(([k,l,ty])=>{const e=$('a_'+k);if(ty=='b')e.checked=C.aprs[k];else e.value=C.aprs[k]}));
+ KF.forEach(([k,t])=>{const e=$('k_'+k);if(t=='b')e.checked=C.kiss[k];else e.value=C.kiss[k]});
+ $('w_ssid').value=C.wifi.ssid;$('u_user').value=C.web.user;
+ $('chsel').innerHTML=C.channels.map((c,i)=>`<option value=${i}${i==r.channel?' selected':''}>${i+1}: ${esc(c.name)} ${ff(c.rx)}</option>`).join('');
+ $('chtb').innerHTML='';C.channels.forEach(chRow)}
+const KF=[['ble','b'],['ble_name','s'],['ble_config','b'],['tcp','b'],['tcp_port','n'],['on_channel','b'],['pause_beacon','b']];
+async function saveKiss(){const d={};KF.forEach(([k,t])=>{const e=$('k_'+k);d[k]=t=='b'?e.checked:t=='n'?+e.value:e.value});await post('/api/kiss',d)}
+async function saveRadio(){const d={};['volume','squelch','bandwidth','tot','smeter_s1','smeter_s9'].forEach(k=>d[k]=+val('r_'+k));d.power=val('r_power');d.band=val('r_band');['emphasis','highpass','lowpass','tail'].forEach(k=>d[k]=$('r_'+k).checked);const j=await post('/api/radio',d);if(j.ok)toast('Applied')}
+async function selCh(){await post('/api/channel',{index:+val('chsel')});toast('Tuned');load()}
+function here(){navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>{$('a_lat').value=p.coords.latitude.toFixed(5);$('a_lon').value=p.coords.longitude.toFixed(5)},()=>toast('Location unavailable (needs HTTPS on most browsers)')):toast('No geolocation')}
+async function tt(t){if(!confirm('Transmit test tone for 5 s?'))return;toast('Transmitting…');await post('/api/testtone',{tone:t,seconds:5})}
+
+// ---------- S-meter: 9 rising segments, empty when idle
+(function(){let h='';for(let i=0;i<9;i++)h+=`<i style="display:block;width:12px;height:${8+i*2}px;border-radius:2px;background:transparent"></i>`;$('smeter').innerHTML=h})();
+function smeter(s,raw){[...$('smeter').children].forEach((e,i)=>{e.style.background=i<s?(i<6?'var(--acc)':i<8?'var(--rx)':'var(--tx)'):(s?'var(--line)':'transparent')});
+ $('sval').textContent=s?'S'+s:'';$('sval').title=s?'raw RSSI '+raw:''}
+// ---------- live meter over Server-Sent Events (updates within ~0.1 s)
+let ES=null;
+function pill(tx,busy,ok){$('st').textContent=tx?'TX':busy?'RX':(ok===false?'NO RADIO':'IDLE');$('st').className='pill'+(tx?' tx':busy?' rx':'')}
+function liveOk(){return ES&&ES.readyState===1}
+function startLive(){if(!window.EventSource)return;ES=new EventSource('/api/live');
+ ES.onmessage=e=>{try{const m=JSON.parse(e.data);pill(m.tx,m.busy,S.radio?S.radio.ok:true);smeter(m.s,m.rssi)}catch(_){}}}
+// ---------- web push-to-talk: mic -> 8 kHz u8 -> WebSocket -> Pico -> SA818 MIC_IN
+const PT={ws:null,ready:null,ctx:null,sp:null,stream:null,on:false,want:false,tx:false,rate:8000,tot:180,
+ chunk:new Uint8Array(320),ci:0,phase:0,pk:0,t0:0};
+function micOk(){return !!(window.isSecureContext&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)}
+async function pttMic(){
+ if(PT.ctx)return;
+ PT.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}});
+ const C=PT.ctx=new (window.AudioContext||window.webkitAudioContext)();
+ const f=(t,hz)=>{const n=C.createBiquadFilter();n.type=t;n.frequency.value=hz;n.Q.value=0.707;return n};
+ const src=C.createMediaStreamSource(PT.stream),hp=f('highpass',300),lp1=f('lowpass',3300),lp2=f('lowpass',3300);
+ PT.sp=C.createScriptProcessor(1024,1,1);const mute=C.createGain();mute.gain.value=0;
+ src.connect(hp);hp.connect(lp1);lp1.connect(lp2);lp2.connect(PT.sp);PT.sp.connect(mute);mute.connect(C.destination);
+ PT.sp.onaudioprocess=e=>{const x=e.inputBuffer.getChannelData(0),n=x.length,step=C.sampleRate/PT.rate,g=+val('pttgain');let p=PT.phase;
+  for(;p<n;p+=step){const k=p|0,fr=p-k,a=x[k],b=k+1<n?x[k+1]:a;let y=(a+(b-a)*fr)*g;const ay=y<0?-y:y;if(ay>PT.pk)PT.pk=ay;
+   y=y>1?1:y<-1?-1:y;
+   if(PT.on){PT.chunk[PT.ci++]=128+Math.round(y*120);
+    if(PT.ci===PT.chunk.length){if(PT.ws&&PT.ws.readyState===1)PT.ws.send(PT.chunk.slice());PT.ci=0}}}
+  PT.phase=p-n}}
+async function pttConnect(){
+ if(PT.ws&&PT.ws.readyState===1)return;
+ if(PT.ws&&PT.ws.readyState===0)return PT.ready;
+ let q='';try{const t=await (await fetch('/api/token',{cache:'no-store'})).json();if(t.t)q='?t='+t.t}catch(_){}
+ const s=PT.ws=new WebSocket(`ws://${location.host}/ws/ptt${q}`);s.binaryType='arraybuffer';
+ PT.ready=new Promise((res,rej)=>{s.onopen=res;s.onerror=()=>rej(new Error('PTT connection failed (in use in another browser?)'))});
+ s.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}
+  if(m.rate)PT.rate=m.rate;if(m.tot)PT.tot=m.tot;if(m.error){toast(m.error);PT.on=false;PT.want=false}
+  if(m.reason){toast('PTT released: '+m.reason);PT.on=false;PT.want=false}
+  if('tx' in m)pttUi(m.tx)};
+ s.onclose=()=>{PT.on=false;PT.want=false;pttUi(false)};
+ return PT.ready}
+async function pttDown(){
+ if(PT.want)return;PT.want=true;
+ if(!micOk()){$('pttwarn').style.display='';$('pttorigin').textContent=location.origin;toast('Microphone blocked – see the note under the PTT button');PT.want=false;return}
+ $('pttbtn').classList.add('wait');$('pttbtn').textContent='Connecting…';
+ try{await pttMic();await PT.ctx.resume();await pttConnect()}catch(e){toast(e.message||String(e));PT.want=false;pttUi(false);return}
+ if(!PT.want){pttUi(false);return}                       // released while connecting
+ PT.ci=0;PT.ws.send('ptt:1');PT.on=true}
+function pttUp(){
+ if(!PT.want)return;PT.want=false;
+ if(PT.on&&PT.ws&&PT.ws.readyState===1){if(PT.ci)PT.ws.send(PT.chunk.slice(0,PT.ci));PT.ws.send('ptt:0')}
+ PT.on=false;PT.ci=0;if(!PT.tx)pttUi(false)}
+function pttUi(tx){PT.tx=tx;const b=$('pttbtn');b.classList.remove('wait');b.classList.toggle('on',tx);
+ b.textContent=tx?($('pttlatch').checked?'TRANSMITTING – tap to stop':'TRANSMITTING – release to stop'):($('pttlatch').checked?'TAP TO TALK':'HOLD TO TALK');PT.t0=tx?Date.now():0}
+(function(){const b=$('pttbtn');
+ b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture&&b.setPointerCapture(e.pointerId);
+  if($('pttlatch').checked){PT.want?pttUp():pttDown()}else pttDown()});
+ ['pointerup','pointercancel'].forEach(t=>b.addEventListener(t,()=>{if(!$('pttlatch').checked)pttUp()}));
+ b.addEventListener('contextmenu',e=>e.preventDefault());
+ $('pttlatch').onchange=()=>pttUi(PT.tx);
+ document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&$('radio').classList.contains('on')){e.preventDefault();if($('pttlatch').checked&&PT.want)pttUp();else pttDown()}});
+ document.addEventListener('keyup',e=>{if(e.code==='Space'&&!$('pttlatch').checked)pttUp()});
+ window.addEventListener('blur',()=>pttUp());                                  // safety
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)pttUp()});
+ setInterval(()=>{$('pttlvl').style.width=Math.min(100,PT.pk*100)+'%';$('pttlvl').style.background=PT.pk>0.95?'var(--tx)':'var(--acc)';PT.pk*=0.7;
+  if(PT.t0){const s=Math.floor((Date.now()-PT.t0)/1000);$('pttstat').textContent=`TX ${s}s / ${PT.tot}s`}else $('pttstat').textContent=''},100)})();
+
+// ---------- live receiver audio (raw u8 mono @ 13.2 kHz from /audio)
+// One continuous output stream (ScriptProcessor works on plain-HTTP pages):
+// incoming samples go into a ring buffer and are resampled with linear
+// interpolation, with gentle rate correction for clock drift, so there are no
+// per-chunk boundaries (which caused a buzz). A 300 Hz high-pass removes hum
+// and CTCSS tones; a 3.2 kHz low-pass trims hiss.
+const AU={ctx:null,gain:null,sp:null,ctrl:null,buf:new Float32Array(1<<16),w:0,r:0,rate:13200,run:false,on:false,pk:0};
+function audioGraph(){
+ const C=AU.ctx=new (window.AudioContext||window.webkitAudioContext)();
+ const f=(t,hz)=>{const n=C.createBiquadFilter();n.type=t;n.frequency.value=hz;n.Q.value=0.707;return n};
+ const hp1=f('highpass',300),hp2=f('highpass',300),lp=f('lowpass',3200);
+ AU.gain=C.createGain();AU.sp=C.createScriptProcessor(2048,1,1);
+ AU.sp.connect(hp1);hp1.connect(hp2);hp2.connect(lp);lp.connect(AU.gain);AU.gain.connect(C.destination);
+ const M=AU.buf.length-1;
+ AU.sp.onaudioprocess=e=>{const out=e.outputBuffer.getChannelData(0);
+  if(!AU.on){out.fill(0);return}
+  const target=AU.rate*0.3,avail=AU.w-AU.r;
+  if(!AU.run){if(avail<target){out.fill(0);return}AU.run=true}
+  if(avail>AU.rate*1.5)AU.r=AU.w-target;                         // too far behind: catch up
+  const base=AU.rate/C.sampleRate,adj=Math.max(-1,Math.min(1,(avail-target)/target));
+  const step=base*(1+adj*0.01);                                     // <=1% drift correction
+  for(let i=0;i<out.length;i++){
+   if(AU.w-AU.r<2){AU.run=false;for(;i<out.length;i++)out[i]=0;break}  // underrun: rebuffer
+   const k=Math.floor(AU.r),fr=AU.r-k,x0=AU.buf[k&M],x1=AU.buf[(k+1)&M];
+   out[i]=x0+(x1-x0)*fr;AU.r+=step}}
+}
+async function listen(){
+ if(AU.ctrl){AU.ctrl.abort();return}
+ try{if(!AU.ctx)audioGraph();await AU.ctx.resume()}catch(e){toast('Audio not supported in this browser');return}
+ AU.gain.gain.value=+val('lvol');AU.w=AU.r=0;AU.run=false;AU.on=true;
+ AU.ctrl=new AbortController();$('lbtn').innerHTML='&#9632; Stop';$('lstat').textContent='connecting…';
+ const M=AU.buf.length-1;let last=0;
+ try{
+  const r=await fetch('/audio',{signal:AU.ctrl.signal,cache:'no-store'});
+  if(!r.ok)throw new Error(await r.text());
+  AU.rate=+(r.headers.get('X-Sample-Rate')||13200);const rd=r.body.getReader();$('lstat').textContent='live';
+  for(;;){const {value,done}=await rd.read();if(done)break;
+   for(let i=0;i<value.length;i++){const x=(value[i]-128)/64;AU.buf[AU.w&M]=x;AU.w++;const a=x<0?-x:x;if(a>AU.pk)AU.pk=a}
+   const t=performance.now();if(t-last>100){$('lmeter').style.width=Math.min(100,AU.pk*100)+'%';AU.pk*=0.6;last=t}}
+ }catch(e){if(e.name!=='AbortError')toast('Audio: '+(e.message||e))}
+ AU.on=false;AU.ctrl=null;$('lbtn').innerHTML='&#128266; Listen';$('lstat').textContent='';$('lmeter').style.width='0'}
+document.getElementById('lvol').oninput=e=>{if(AU.gain)AU.gain.gain.value=+e.target.value};
+
+// ---------- heard + messages
+const cmp=d=>['N','NE','E','SE','S','SW','W','NW'][Math.round(d/45)%8];
+async function loadHeard(){const h=await (await fetch('/api/heard')).json();
+ $('htb').innerHTML=h.length?h.map(e=>{const map=e.lat!=null?`<a target=_blank href="https://aprs.fi/#!call=a%2F${encodeURIComponent(e.call)}">${esc(e.call)}</a>`:esc(e.call);
+  return `<tr><td>${map}</td><td>${age(e.age)}</td><td>${e.km!=null?e.km.toFixed(1)+' km '+cmp(e.brg):''}</td><td>${esc(e.via)}</td><td>${esc(e.comment||e.raw||'')}${e.speed?` · ${Math.round(e.speed*1.852)} km/h`:''}${e.alt!=null?` · ${Math.round(e.alt)} m`:''} <span class=mut>×${e.count}</span></td></tr>`}).join(''):'<tr><td colspan=5 class=mut>No stations heard yet.</td></tr>'}
+async function loadMsgs(){const m=await (await fetch('/api/messages')).json();
+ const all=[...m.inbox.map(x=>({...x,dir:'in'})),...m.outbox.map(x=>({...x,dir:'out'}))].sort((a,b)=>b.age-a.age);
+ $('msglist').innerHTML=all.length?all.map(x=>x.dir=='in'?`<div class=bubble><b>${esc(x.from)}</b>${x.bln?` <span class=mut>${esc(x.bln)}</span>`:''} <span class=mut>${age(x.age)} ago</span><br>${esc(x.text)}</div>`
+  :`<div class="bubble out"><b>→ ${esc(x.to)}</b> <span class="mut st-${x.state}">${x.state}${x.state=='pending'?' (try '+x.tries+')':''}</span> <span class=mut>${age(x.age)} ago</span><br>${esc(x.text)}</div>`).join(''):'<div class=mut>No messages.</div>'}
+async function sendMsg(){const j=await post('/api/message',{to:val('m_to'),text:val('m_text')});if(j.ok){$('m_text').value='';toast('Queued');loadMsgs()}}
+
+async function poll(){try{S=await (await fetch('/api/status')).json();const s=S,r=s.radio,c=r.ch,a=s.aprs;
+ if(!liveOk()){pill(r.tx,r.busy,r.ok);smeter(r.s||0,r.rssi)}
+ $('net').textContent=s.net.mode+' '+s.net.ip;$('chno').textContent=`Channel ${r.channel+1}`;$('chname').textContent=c.name;$('freq').textContent=ff(c.rx)+' MHz';
+ $('sub').textContent=(c.tx!=c.rx?'TX '+ff(c.tx):'Simplex')+(c.ctcss_tx?' · tone '+c.ctcss_tx:'')+' · '+r.power+' power'+(r.error?' · ⚠ '+r.error:'');
+
+ $('unread').style.display=a.unread?'':'none';$('unread').textContent='✉ '+a.unread;
+ $('aprsst').textContent=`Beacon ${a.enabled?'ON':'OFF'} · sent ${a.count}`+(a.last_age!=null?` · last ${age(a.last_age)} ago`:'')+(a.next_in!=null?` · next ${age(a.next_in)}`:'')+` · TX ${a.tx_count} RX ${a.rx_count} digi ${a.digi_count}`+(a.digi_echo?` · digipeated by ${a.digi_echo}`:'')+(a.error?' · ⚠ '+a.error:'')+(s.gps?` · GPS ${s.gps.fix?s.gps.sats+' sats '+s.gps.speed_kmh+' km/h':'no fix'}`:'');
+ $('lastpkt').textContent=a.last_packet;
+ const t=s.tnc;if(t){$('tncp').style.display=t.clients?'':'none';$('tncp').textContent=t.ble_connected?'🔵 BT TNC':'KISS '+t.tcp_clients;
+  $('tncst').textContent=(t.ble?(t.ble_connected?`BLE linked ${t.ble_peer} (MTU ${t.ble_mtu})`:'BLE advertising as "'+(C.kiss?C.kiss.ble_name:'')+'"'):'BLE off')+' · '+(t.tcp?`TCP clients ${t.tcp_clients}`:'TCP off')+` · frames to app ${t.rx}, from app ${t.tx}`+(a.paused?' · own beacons paused':'');
+  $('kaddr').textContent=s.net.ip+':'+t.tcp_port}
+ $('rxinfo').textContent=a.rx?`Receiver on · audio level ${a.level??'-'}% (aim 20–60) · ${a.listening?'listening on APRS frequency':'⚠ tune to the APRS channel to receive'}`:'APRS receive is off (APRS tab).';
+ $('lastrx').textContent=a.last_rx||'—';
+ $('sysinfo').textContent=`SA818 ${r.version||'?'} · uptime ${Math.floor(s.uptime/60)} min`+(a.battery!=null?` · battery ${a.battery.toFixed(2)} V`:'');
+ if($('heard').classList.contains('on'))loadHeard();if($('msgs').classList.contains('on')&&a.unread)loadMsgs();
+ }catch(e){$('st').textContent='OFFLINE';$('st').className='pill'}setTimeout(poll,2500)}
+load();poll();startLive();
+</script></body></html>
